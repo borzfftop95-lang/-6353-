@@ -65,39 +65,39 @@ def get_sub_keyboard():
 
 # --- КЛАВИАТУРЫ ---
 def get_main_keyboard():
-    """Главное меню со стилями и кастомными эмодзи"""
+    """Главное меню с чистыми текстами и только премиум-эмодзи"""
     buttons = [
         [
             InlineKeyboardButton(
-                text="🚨 ЖАЛОБА НА АДМИНА",
+                text="ЖАЛОБА НА АДМИНА",
                 callback_data="menu_complaint",
                 icon_custom_emoji_id="5260342697075416641"
             )
         ],
         [
             InlineKeyboardButton(
-                text="📝 ПОДАЧА НА АДМИНА",
+                text="ПОДАЧА НА АДМИНА",
                 callback_data="menu_application",
                 icon_custom_emoji_id="5260268501515377807"
             )
         ],
         [
             InlineKeyboardButton(
-                text="⚙️ ТЕХНИЧЕСКАЯ ПОДДЕРЖКА",
+                text="ТЕХНИЧЕСКАЯ ПОДДЕРЖКА",
                 callback_data="menu_support",
                 icon_custom_emoji_id="5258096772776991776"
             )
         ],
         [
             InlineKeyboardButton(
-                text="🌐 СЕТКА ЧАТОВ",
+                text="СЕТКА ЧАТОВ",
                 url=NETWORKS_LINK,
                 icon_custom_emoji_id="5258330865674494479"
             )
         ],
         [
             InlineKeyboardButton(
-                text="🤝 НАШИ ДРУЗЬЯ",
+                text="НАШИ ДРУЗЬЯ",
                 url=FRIENDS_LINK,
                 style="primary",  # Синяя кнопка
                 icon_custom_emoji_id="5258011929993026890"
@@ -166,7 +166,6 @@ async def show_main_menu(
     await state.clear()
     text = "Выберите нужный вам раздел ниже! Если остались вопросы, обращайтесь @Striperss"
 
-    # Редактируем сообщение без удаления, чтобы не ломать кэш Telegram
     try:
         await callback.message.edit_text(text, reply_markup=get_main_keyboard())
     except Exception:
