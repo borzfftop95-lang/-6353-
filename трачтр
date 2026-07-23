@@ -1,0 +1,294 @@
+import asyncio
+import logging
+from aiogram import Bot, Dispatcher, F, types
+from aiogram.filters import CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+)
+
+# Токен вашего бота
+BOT_TOKEN = "8035145993:AAHhJFI34cY9-RVvG-jSHCbgVyRymU6iwck"
+
+# Идентификаторы каналов и чатов для отправки сообщений
+REQUIRED_CHANNEL = "@brgroup_chats"
+ADMINS_CHAT = "@brgroup_admins"
+APPLICATIONS_CHAT = "@ssksaad"  # Чат для заявок
+SUPPORT_CHAT = "@ggssees"        # Чат техподдержки
+
+# Ссылки для кнопок
+FRIENDS_LINK = "https://t.me/brgroup_frends"
+NETWORKS_LINK = "https://t.me/brgroup_chat"  # Ссылка на группу Сетки чатов
+
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher(storage=MemoryStorage())
+
+
+# Состояния FSM для ожидания ввода пользователя
+class FormStates(StatesGroup):
+    waiting_for_complaint = State()
+    waiting_for_application = State()
+    waiting_for_support = State()
+
+
+# --- ПРОВЕРКА ПОДПИСКИ ---
+async def check_subscription(user_id: int) -> bool:
+    try:
+        member = await bot.get_chat_member(
+            chat_id=REQUIRED_CHANNEL, user_id=user_id
+        )
+        return member.status in ["creator", "administrator", "member"]
+    except Exception:
+        return False
+
+
+def get_sub_keyboard():
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="📢 Подписаться на канал",
+                    url=f"https://t.me/{REQUIRED_CHANNEL.replace('@', '')}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="✅ Я подписался", callback_data="check_sub"
+                )
+            ],
+        ]
+    )
+
+
+# --- КЛАВИАТУРЫ ---
+def get_main_keyboard():
+    """Главное меню со стилями и кастомными эмодзи"""
+    buttons = [
+        [
+            InlineKeyboardButton(
+                text="🚨 ЖАЛОБА НА АДМИНА",
+                callback_data="menu_complaint",
+                icon_custom_emoji_id="5260342697075416641"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📝 ПОДАЧА НА АДМИНА",
+                callback_data="menu_application",
+                icon_custom_emoji_id="5260268501515377807"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="⚙️ ТЕХНИЧЕСКАЯ ПОДДЕРЖКА",
+                callback_data="menu_support",
+                icon_custom_emoji_id="5258096772776991776"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="🌐 СЕТКА ЧАТОВ",
+                url=NETWORKS_LINK,
+                icon_custom_emoji_id="5258330865674494479"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="🤝 НАШИ ДРУЗЬЯ",
+                url=FRIENDS_LINK,
+                style="primary",  # Синяя кнопка
+                icon_custom_emoji_id="5258011929993026890"
+            )
+        ],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+def get_back_keyboard():
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="🔙 Назад в меню", callback_data="back_to_menu"
+                )
+            ]
+        ]
+    )
+
+
+# --- ОБРАБОТЧИКИ КОМАНД И КНОПОК ---
+
+@dp.message(CommandStart())
+async def cmd_start(message: types.Message, state: FSMContext):
+    await state.clear()
+    is_subscribed = await check_subscription(message.from_user.id)
+
+    if not is_subscribed:
+        await message.answer(
+            "⚠️ Для использования бота необходимо подписаться на наш канал!",
+            reply_markup=get_sub_keyboard(),
+        )
+        return
+
+    await message.answer(
+        "Добро пожаловать в основной бот BRGROUP! В нём вы сможете найти множество тем, которые вас интересуют.",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="НАЧАТЬ", callback_data="start_menu")]
+            ]
+        ),
+    )
+
+
+@dp.callback_query(F.data == "check_sub")
+async def process_check_sub(callback: types.CallbackQuery, state: FSMContext):
+    is_subscribed = await check_subscription(callback.from_user.id)
+    if is_subscribed:
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        await cmd_start(callback.message, state)
+    else:
+        await callback.answer(
+            "Вы всё ещё не подписались на канал!", show_alert=True
+        )
+
+
+@dp.callback_query(F.data == "start_menu")
+@dp.callback_query(F.data == "back_to_menu")
+async def show_main_menu(
+    callback: types.CallbackQuery, state: FSMContext
+):
+    await state.clear()
+    text = "Выберите нужный вам раздел ниже! Если остались вопросы, обращайтесь @Striperss"
+
+    # Редактируем сообщение без удаления, чтобы не ломать кэш Telegram
+    try:
+        await callback.message.edit_text(text, reply_markup=get_main_keyboard())
+    except Exception:
+        await callback.message.answer(text, reply_markup=get_main_keyboard())
+
+
+# --- 1. КНОПКА: ЖАЛОБА НА АДМИНА ---
+
+@dp.callback_query(F.data == "menu_complaint")
+async def process_complaint_start(
+    callback: types.CallbackQuery, state: FSMContext
+):
+    await state.set_state(FormStates.waiting_for_complaint)
+    try:
+        await callback.message.edit_text(
+            "Опишите полностью подробно ситуацию, которая произошла, с добавлением ссылки на сообщение и юзернейма админа!",
+            reply_markup=get_back_keyboard(),
+        )
+    except Exception:
+        pass
+
+
+@dp.message(FormStates.waiting_for_complaint)
+async def process_complaint_submit(message: types.Message, state: FSMContext):
+    user = message.from_user
+    complaint_text = (
+        f"🚨 <b>Новая жалоба на админа!</b>\n\n"
+        f"От кого: @{user.username or 'без юзернейма'} (ID: <code>{user.id}</code>)\n"
+        f"Текст жалобы:\n{message.text}"
+    )
+    await bot.send_message(ADMINS_CHAT, complaint_text, parse_mode="HTML")
+    await message.answer(
+        "Ваша жалоба была принята в рассмотрение! Пожалуйста, не создавайте повторные жалобы на эту тему.",
+        reply_markup=get_back_keyboard(),
+    )
+    await state.clear()
+
+
+# --- 2. КНОПКА: ПОДАЧА НА АДМИНА ---
+
+@dp.callback_query(F.data == "menu_application")
+async def process_application_start(
+    callback: types.CallbackQuery, state: FSMContext
+):
+    await state.set_state(FormStates.waiting_for_application)
+    text = (
+        "Заполните анкету по форме ниже:\n\n"
+        "1. Ваш юзернейм.\n"
+        "2. Ваш возраст.\n"
+        "3. Почему выбрали нас?\n"
+        "4. Были ли наказания в чате, если да то какие?"
+    )
+    try:
+        await callback.message.edit_text(text, reply_markup=get_back_keyboard())
+    except Exception:
+        pass
+
+
+@dp.message(FormStates.waiting_for_application)
+async def process_application_submit(
+    message: types.Message, state: FSMContext
+):
+    user = message.from_user
+    app_text = (
+        f"📝 <b>Новая заявка на админку!</b>\n\n"
+        f"От кого: @{user.username or 'без юзернейма'} (ID: <code>{user.id}</code>)\n\n"
+        f"Анкета:\n{message.text}"
+    )
+    await bot.send_message(APPLICATIONS_CHAT, app_text, parse_mode="HTML")
+    await message.answer(
+        "Здравствуйте! Спасибо, что выбрали нас! Ваша заявка находится в рассмотрении!\n"
+        "Как только мы её рассмотрим, сразу добавим в админ-чаты!",
+        reply_markup=get_back_keyboard(),
+    )
+    await state.clear()
+
+
+# --- 3. КНОПКА: ТЕХНИЧЕСКАЯ ПОДДЕРЖКА ---
+
+@dp.callback_query(F.data == "menu_support")
+async def process_support_start(
+    callback: types.CallbackQuery, state: FSMContext
+):
+    await state.set_state(FormStates.waiting_for_support)
+    try:
+        await callback.message.edit_text(
+            "Опишите суть возникшей проблемы и вставьте ссылку на сообщение, либо прикрепите фото.",
+            reply_markup=get_back_keyboard(),
+        )
+    except Exception:
+        pass
+
+
+@dp.message(FormStates.waiting_for_support)
+async def process_support_submit(message: types.Message, state: FSMContext):
+    caption = f"\n\n📩 <b>Обращение от</b> @{message.from_user.username or 'пользователя'} (ID: <code>{message.from_user.id}</code>)"
+    
+    if message.text:
+        await bot.send_message(
+            SUPPORT_CHAT, message.text + caption, parse_mode="HTML"
+        )
+    elif message.photo:
+        await bot.send_photo(
+            SUPPORT_CHAT,
+            photo=message.photo[-1].file_id,
+            caption=(message.caption or "") + caption,
+            parse_mode="HTML",
+        )
+    else:
+        await message.forward(SUPPORT_CHAT)
+        
+    await message.answer(
+        "Здравствуйте! Ожидайте ответа специалиста. Спасибо, что пользуетесь нашей сеткой.",
+        reply_markup=get_back_keyboard(),
+    )
+    await state.clear()
+
+
+# --- ЗАПУСК БОТА ---
+async def main():
+    logging.basicConfig(level=logging.INFO)
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
